@@ -1,4 +1,4 @@
-import { SELFIE_BUCKET, UUID, reply, selfieObjectPath, serverConfig, supabaseRequest, verifiedUser } from "./_lib/selfie-server.js";
+import { SELFIE_BUCKET, UUID, rejectSimulationStudent, reply, selfieObjectPath, serverConfig, supabaseRequest, verifiedUser } from "./_lib/selfie-server.js";
 
 export default async function handler(request, response) {
   if (request.method !== "GET") { response.setHeader("Allow", "GET"); return reply(response, 405, { error: "Metode tidak didukung." }); }
@@ -7,6 +7,7 @@ export default async function handler(request, response) {
     if (!UUID.test(studentId || "")) return reply(response, 400, { error: "ID siswa tidak valid." });
     const config = serverConfig();
     await verifiedUser(request, config, true);
+    await rejectSimulationStudent(config, studentId);
     const result = await supabaseRequest(config, `/rest/v1/registration_selfies?student_id=eq.${studentId}&state=eq.READY&select=object_path,captured_at,received_at,expires_at`);
     if (!result.ok) return reply(response, 503, { error: "Foto belum dapat dimuat. Pastikan konfigurasi Selfie Time sudah aktif." });
     const record = (await result.json())[0];

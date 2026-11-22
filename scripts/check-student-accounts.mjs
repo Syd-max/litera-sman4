@@ -9,8 +9,8 @@ const originalFetch = globalThis.fetch;
 const envNames = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SERVICE_ROLE_KEY"];
 const originalEnv = envNames.map(name => process.env[name]);
 Object.assign(process.env, { SUPABASE_URL: "https://accounts.example.test", SUPABASE_PUBLISHABLE_KEY: "public-test", SUPABASE_SERVICE_ROLE_KEY: "secret-test" });
-let isLibrarian, hasStudent, targetLibrarian, invalidToken, updateStatus, adminReadStatus, adminReadCode, broadcastFails, requests;
-function reset() { isLibrarian = true; hasStudent = true; targetLibrarian = false; invalidToken = false; updateStatus = 200; adminReadStatus = 200; adminReadCode = ""; broadcastFails = false; requests = []; process.env.SUPABASE_SERVICE_ROLE_KEY = "secret-test"; }
+let isLibrarian, hasStudent, targetLibrarian, privateTarget, invalidToken, updateStatus, adminReadStatus, adminReadCode, broadcastFails, requests;
+function reset() { isLibrarian = true; hasStudent = true; targetLibrarian = false; privateTarget = false; invalidToken = false; updateStatus = 200; adminReadStatus = 200; adminReadCode = ""; broadcastFails = false; requests = []; process.env.SUPABASE_SERVICE_ROLE_KEY = "secret-test"; }
 const result = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
 globalThis.fetch = async (url, options) => {
   requests.push({ url, ...options });
@@ -19,7 +19,7 @@ globalThis.fetch = async (url, options) => {
   if (options.headers.apikey?.startsWith("sb_secret_")) assert.equal(options.headers.Authorization, undefined, "Secret keys must not be passed as a JWT");
   else assert.equal(options.headers.Authorization, "Bearer secret-test");
   if (url.includes("/rest/v1/") && adminReadStatus !== 200) return result({ code: adminReadCode }, adminReadStatus);
-  if (url.includes("/student_profiles")) return result(hasStudent ? [{ id: studentId }] : []);
+  if (url.includes("/student_profiles")) return result(hasStudent ? [{ id: studentId, is_private_simulation: privateTarget }] : []);
   if (url.includes("/librarian_profiles")) return result(targetLibrarian ? [{ id: studentId }] : []);
   if (url.endsWith(`/auth/v1/admin/users/${studentId}`)) return result({ id: studentId }, updateStatus);
   if (url.endsWith("/realtime/v1/api/broadcast")) {
@@ -41,6 +41,7 @@ try {
   reset(); invalidToken = true; assert.equal((await request()).statusCode, 401); assert.equal(requests.length, 1);
   reset(); isLibrarian = false; assert.equal((await request()).statusCode, 403); assert.equal(requests.length, 2);
   reset(); hasStudent = false; assert.equal((await request()).statusCode, 404); assert.ok(requests.every(r => r.method !== "PUT"));
+  reset(); privateTarget = true; assert.equal((await request()).statusCode, 404); assert.ok(requests.every(r => r.method !== "PUT"));
   reset(); targetLibrarian = true; assert.equal((await request()).statusCode, 403); assert.ok(requests.every(r => r.method !== "PUT"));
   reset(); adminReadStatus = 403; adminReadCode = "42501";
   let denied = await request(); assert.equal(denied.statusCode, 503); assert.match(denied.body.error, /student-password-permissions\.sql/); assert.ok(requests.every(r => r.method !== "PUT"));

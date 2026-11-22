@@ -12,7 +12,8 @@ globalThis.bookReviewTestClient = {
     return { async select(columns) { assert.equal(columns, "book_id,rating,body"); return { data: [], error: failure }; } };
   }
 };
-const code = source.replace('import { getSupabase } from "./supabase.js";', 'const getSupabase = async () => globalThis.bookReviewTestClient;');
+const code = source.replace('import { getSupabase } from "./supabase.js";', 'const getSupabase = async () => globalThis.bookReviewTestClient;')
+  .replace(/import .* from "\.\/simulation-service\.js";/, 'const isStudentSimulation = () => false;');
 const service = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 try {
   for (const rating of [0, 6, 1.5, null]) await assert.rejects(service.submitBookReview("history", rating, "Bagus"), /invalid book review/);

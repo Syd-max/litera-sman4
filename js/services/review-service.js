@@ -1,4 +1,5 @@
 import { getSupabase } from "./supabase.js";
+import { isStudentSimulation, studentSimulationAction, studentSimulationState } from "./simulation-service.js";
 
 export function reviewErrorMessage(error) {
   if (/inappropriate words/.test(error?.message || "")) return "Ulasan mengandung kata yang tidak pantas. Perbaiki bahasanya sebelum dikirim.";
@@ -10,6 +11,7 @@ export function reviewErrorMessage(error) {
 }
 
 export async function listMyBookReviews() {
+  if (isStudentSimulation()) return (await studentSimulationState()).reviews;
   const client = await getSupabase();
   const { data, error } = await client.from("book_reviews").select("book_id,rating,body");
   if (error) throw error;
@@ -21,6 +23,7 @@ export async function submitBookReview(historyId, rating, body) {
   if (!Number.isInteger(rating) || rating < 1 || rating > 5 || !cleaned || Array.from(cleaned).length > 250) {
     throw new Error("invalid book review");
   }
+  if (isStudentSimulation()) return studentSimulationAction("review", { historyId, rating, body: cleaned });
   const client = await getSupabase();
   const { error } = await client.rpc("submit_book_review", { p_reading_history_id: historyId, p_rating: rating, p_body: cleaned });
   if (error) throw error;

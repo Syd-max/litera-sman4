@@ -23,6 +23,14 @@ export const supabaseRequest = (config, path, options = {}) => fetch(`${config.u
   ...options, headers: { ...config.adminHeaders, ...options.headers }, signal: AbortSignal.timeout(10000)
 });
 
+export async function rejectSimulationStudent(config, studentId) {
+  const result = await supabaseRequest(config, `/rest/v1/student_profiles?select=id,is_private_simulation&id=eq.${studentId}`);
+  if (!result.ok) throw Object.assign(new Error("Akun siswa belum dapat diperiksa."), { status: 502 });
+  const rows = await result.json();
+  if (!Array.isArray(rows)) throw Object.assign(new Error("Akun siswa belum dapat diperiksa."), { status: 502 });
+  if (rows.some(row => row.is_private_simulation === true)) throw Object.assign(new Error("Akun siswa tidak ditemukan."), { status: 404 });
+}
+
 export async function verifiedUser(request, config, librarian = false) {
   const authorization = request.headers.authorization || "";
   if (!/^Bearer \S+$/.test(authorization)) throw Object.assign(new Error("Sesi tidak tersedia. Silakan masuk kembali."), { status: 401 });

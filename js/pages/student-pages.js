@@ -3,6 +3,7 @@ import { icon } from "../components/icons.js";
 import { mountLibraryStatus } from "../components/library-status.js";
 import { mountBookRating, mountBookReviews, openBookReview, ratingStars } from "../components/book-reviews.js";
 import { listMyBookReviews, reviewErrorMessage } from "../services/review-service.js";
+import { configureStudentSimulation, isStudentSimulation } from "../services/simulation-service.js";
 import { renderStudentDesktopNavigation, renderStudentNavigation } from "../components/navigation.js";
 import { initializeSelectMenus } from "../components/select-menu.js";
 import { getBook, isFavorite, listCatalogBooks, listCategories, listFavorites, listPopularBooks, recordSearchDetailOpen, toggleFavorite } from "../services/book-service.js";
@@ -327,13 +328,13 @@ async function renderBookDetail() {
       }
     });
     document.getElementById("loan-button").addEventListener("click", async (event) => {
-      const confirmed = await confirmDialog({ title: "Ajukan peminjaman?", message: `Pengajuan untuk “${book.title}” akan dikirim ke pengelola.`, confirmLabel: "Ajukan Peminjaman" });
+      const confirmed = await confirmDialog({ title: "Ajukan peminjaman?", message: isStudentSimulation() ? `Simulasikan peminjaman “${book.title}”. Stok dan pengajuan asli tidak berubah.` : `Pengajuan untuk “${book.title}” akan dikirim ke pengelola.`, confirmLabel: "Ajukan Peminjaman" });
       if (!confirmed) return;
       const button = event.currentTarget;
       setBusy(button, true, "Mengirim...");
       try {
         await requestLoan(bookId);
-        showToast("Pengajuan peminjaman berhasil dikirim.", "success");
+        showToast(isStudentSimulation() ? "Peminjaman simulasi dimulai." : "Pengajuan peminjaman berhasil dikirim.", "success");
         window.location.assign("./loans.html");
       } catch (error) {
         showToast(friendlyError(error), "danger");
@@ -425,7 +426,7 @@ async function renderLoans() {
   function draw() {
     cancelDeadlineRefresh();
     const now = Date.now();
-    if (loans.length) host.innerHTML = loans.map(loan => loanCard(loan, now)).join("") + `<div class="notice">${icon("info")}<span>Bawa buku fisik ke meja sirkulasi dan tunjukkan pengajuan kepada petugas.</span></div>`;
+    if (loans.length) host.innerHTML = loans.map(loan => loanCard(loan, now)).join("") + `<div class="notice">${icon("info")}<span>${isStudentSimulation() ? "Mode simulasi: peminjaman dan pengembalian diproses otomatis tanpa mengubah stok asli." : "Bawa buku fisik ke meja sirkulasi dan tunjukkan pengajuan kepada petugas."}</span></div>`;
     else renderEmpty(host, { title: "Belum ada pinjaman", message: "Buku yang Anda ajukan akan tampil di sini.", actionHref: "./catalog.html", actionLabel: "Cari Buku" });
     cancelDeadlineRefresh = scheduleLoanDeadlineRefresh(loans, draw);
   }
@@ -443,23 +444,23 @@ async function renderLoans() {
   host.addEventListener("click", async (event) => {
     const extensionButton = event.target.closest("[data-extension]");
     if (extensionButton) {
-      const confirmed = await confirmDialog({ title: "Ajukan perpanjangan?", message: "Jika disetujui pengelola, batas kembali akan ditambah 7 hari.", confirmLabel: "Ajukan Perpanjangan" });
+      const confirmed = await confirmDialog({ title: "Ajukan perpanjangan?", message: isStudentSimulation() ? "Simulasi menambah batas kembali 7 hari tanpa mengirim permintaan ke pengelola." : "Jika disetujui pengelola, batas kembali akan ditambah 7 hari.", confirmLabel: "Ajukan Perpanjangan" });
       if (!confirmed) return;
       setBusy(extensionButton, true, "Mengirim...");
-      try { await requestLoanExtension(extensionButton.dataset.extension); showToast("Permintaan perpanjangan dikirim.", "success"); await load(); }
+      try { await requestLoanExtension(extensionButton.dataset.extension); showToast(isStudentSimulation() ? "Perpanjangan simulasi disetujui." : "Permintaan perpanjangan dikirim.", "success"); await load(); }
       catch (error) { showToast(friendlyError(error), "danger"); setBusy(extensionButton, false); }
       return;
     }
     const button = event.target.closest("[data-return]");
     if (!button) return;
     const loan = loans.find(item => item.id === button.dataset.return);
-    const message = loan && isLoanLate(loan)
+    const message = isStudentSimulation() ? "Selesaikan pengembalian simulasi? Buku akan masuk Selesai Dibaca dan dapat diulas secara privat." : loan && isLoanLate(loan)
       ? "Pinjaman sudah lewat batas kembali. Bawa buku ke perpustakaan agar pustakawan dapat mengonfirmasi pengembalian."
       : "Stok baru bertambah setelah petugas menerima buku fisik.";
     const confirmed = await confirmDialog({ title: "Ajukan pengembalian?", message, confirmLabel: "Ajukan" });
     if (!confirmed) return;
     setBusy(button, true);
-    try { await requestReturn(button.dataset.return); showToast("Pengajuan pengembalian dikirim.", "success"); await load(); }
+    try { await requestReturn(button.dataset.return); showToast(isStudentSimulation() ? "Pengembalian simulasi selesai." : "Pengajuan pengembalian dikirim.", "success"); await load(); }
     catch (error) { showToast(friendlyError(error), "danger"); setBusy(button, false); }
   });
   await load(true);
@@ -658,6 +659,13 @@ async function initialize() {
     return;
   }
   renderShell(identity);
+  configureStudentSimulation(identity.profile);
+  if (isStudentSimulation()) {
+    const notice = document.createElement("div");
+    notice.className = "simulation-banner";
+    notice.textContent = "Mode Simulasi Privat · Aktivitas hanya terlihat olehmu dan tidak memengaruhi data asli.";
+    main.before(notice);
+  }
   if (page === "home") await renderHome(identity);
   if (page === "search") await renderSearch();
   if (page === "catalog") await renderCatalog();

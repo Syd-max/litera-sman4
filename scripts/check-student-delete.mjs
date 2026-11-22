@@ -7,13 +7,14 @@ const originalFetch = globalThis.fetch;
 const keys = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SERVICE_ROLE_KEY"];
 const originalEnv = keys.map(key => process.env[key]);
 Object.assign(process.env, { SUPABASE_URL: "https://delete.example.test", SUPABASE_PUBLISHABLE_KEY: "public-test", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test" });
-let role, rpcError, photos, storageStatus, metadataStatus, requests;
-function reset() { role = true; rpcError = null; photos = []; storageStatus = 200; metadataStatus = 204; requests = []; }
+let role, rpcError, photos, storageStatus, metadataStatus, privateTarget, requests;
+function reset() { role = true; rpcError = null; photos = []; storageStatus = 200; metadataStatus = 204; privateTarget = false; requests = []; }
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
 globalThis.fetch = async (url, options) => {
   requests.push({ url, ...options });
   if (url.endsWith("/auth/v1/user")) return json({ id: adminId });
   if (url.includes("/librarian_profiles?")) return json(role ? [{ id: adminId }] : []);
+  if (url.includes("/student_profiles?")) return json([{ id: studentId, is_private_simulation: privateTarget }]);
   assert.equal(options.headers.apikey, "sb_secret_test");
   assert.equal(options.headers.Authorization, undefined);
   if (url.endsWith("/rpc/delete_rejected_student_account")) {
@@ -39,6 +40,7 @@ try {
   reset(); assert.equal((await call({ body: { studentId: "bad/id" } })).statusCode, 400); assert.equal(requests.length, 0);
   reset(); assert.equal((await call({ headers: { "content-type": "application/json" } })).statusCode, 401); assert.equal(requests.length, 0);
   reset(); role = false; assert.equal((await call()).statusCode, 403); assert.ok(requests.every(request => !request.url.includes("/rpc/")));
+  reset(); privateTarget = true; assert.equal((await call()).statusCode, 404); assert.ok(requests.every(request => !request.url.includes("/rpc/")));
   for (const message of ["student is not rejected", "cannot delete librarian", "student has active loans"]) {
     reset(); rpcError = { message }; assert.equal((await call()).statusCode, 409);
     assert.ok(requests.every(request => request.method !== "DELETE"), "Failed database guards must not delete a photo");

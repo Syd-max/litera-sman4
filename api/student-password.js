@@ -53,14 +53,14 @@ export default async function handler(request, response) {
 
     // A librarian can reset students only, never another librarian or an arbitrary Auth user.
     const [studentResponse, librarianResponse] = await Promise.all([
-      read(`/rest/v1/student_profiles?select=id&id=eq.${body.studentId}`, adminHeaders),
+      read(`/rest/v1/student_profiles?select=id,is_private_simulation&id=eq.${body.studentId}`, adminHeaders),
       read(`/rest/v1/librarian_profiles?select=id&id=eq.${body.studentId}`, adminHeaders)
     ]);
     if (!studentResponse.ok) return await adminFailure(studentResponse);
     if (!librarianResponse.ok) return await adminFailure(librarianResponse);
     const students = await studentResponse.json();
     const librarians = await librarianResponse.json();
-    if (!Array.isArray(students) || students.length !== 1) return reply(404, "Akun siswa tidak ditemukan.");
+    if (!Array.isArray(students) || students.length !== 1 || students[0].is_private_simulation === true) return reply(404, "Akun siswa tidak ditemukan.");
     if (!Array.isArray(librarians) || librarians.length) return reply(403, "Password akun pustakawan tidak dapat diubah melalui menu ini.");
 
     // Auth revokes every session atomically when an admin updates the password.

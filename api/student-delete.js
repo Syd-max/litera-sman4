@@ -1,4 +1,4 @@
-import { SELFIE_BUCKET, UUID, reply, selfieObjectPath, serverConfig, supabaseRequest, verifiedUser } from "./_lib/selfie-server.js";
+import { SELFIE_BUCKET, UUID, rejectSimulationStudent, reply, selfieObjectPath, serverConfig, supabaseRequest, verifiedUser } from "./_lib/selfie-server.js";
 
 export default async function handler(request, response) {
   if (request.method !== "DELETE") {
@@ -16,6 +16,7 @@ export default async function handler(request, response) {
   try {
     const config = serverConfig();
     await verifiedUser(request, config, true);
+    await rejectSimulationStudent(config, body.studentId);
     const deleted = await supabaseRequest(config, "/rest/v1/rpc/delete_rejected_student_account", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ p_student_id: body.studentId })
     });
