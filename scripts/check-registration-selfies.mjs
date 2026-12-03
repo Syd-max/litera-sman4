@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import sharp from "sharp";
 import upload from "../api/registration-selfie.js";
 import view from "../api/student-selfie.js";
 import cleanup from "../api/cleanup-selfies.js";
 import { validateSelfieImage } from "../api/_lib/selfie-server.js";
+import { prepareSelfieImage } from "../api/_lib/selfie-image.js";
 
 const studentId = "11111111-1111-4111-8111-111111111111", adminId = "22222222-2222-4222-8222-222222222222", photoId = "33333333-3333-4333-8333-333333333333";
 const originalFetch = globalThis.fetch;
@@ -49,6 +51,18 @@ function readyRecord(expiry = Date.now() + 7 * 86400000) {
   return { id: photoId, student_id: studentId, state: "READY", object_path: `${studentId}/${photoId}.webp`, captured_at: new Date().toISOString(), received_at: new Date().toISOString(), expires_at: new Date(expiry).toISOString() };
 }
 try {
+  const jpeg = await sharp({ create: { width: 640, height: 480, channels: 3, background: "#31557f" } }).jpeg().toBuffer();
+  const converted = await prepareSelfieImage(jpeg.toString("base64"));
+  const convertedInfo = await sharp(converted).metadata();
+  assert.equal(convertedInfo.format, "webp");
+  assert.equal(convertedInfo.width, 640); assert.equal(convertedInfo.height, 480);
+  assert.ok(converted.length <= 200 * 1024);
+  assert.deepEqual(await prepareSelfieImage(converted.toString("base64")), converted, "Native WebP stays unchanged");
+  const oversizedDimensions = await sharp({ create: { width: 961, height: 480, channels: 3, background: "white" } }).jpeg().toBuffer();
+  const png = await sharp(jpeg).png().toBuffer();
+  for (const invalid of [null, "!invalid!", png.toString("base64"), Buffer.from([0xff, 0xd8, 0xff, 0]).toString("base64"), oversizedDimensions.toString("base64"), Buffer.alloc(200 * 1024 + 1).toString("base64")]) {
+    await assert.rejects(prepareSelfieImage(invalid), error => error.status === 400);
+  }
   assert.equal(validateSelfieImage(image.toString("base64")).length, image.length);
   assert.throws(() => validateSelfieImage(Buffer.from("not an image").toString("base64")));
   const huge = Buffer.from(image); huge.writeUIntLE(2000, 24, 3); assert.throws(() => validateSelfieImage(huge.toString("base64")));
@@ -57,6 +71,14 @@ try {
   reset(); assert.equal((await call(upload, { body: { image: image.toString("base64"), capturedAt: new Date(Date.now() - 3600000).toISOString() } })).statusCode, 400); assert.equal(requests.length, 0);
   reset(); status = "ACTIVE"; assert.equal((await call(upload)).statusCode, 403); assert.ok(!requests.some(r => r.url.includes("/storage/")));
   reset(); role = "LIBRARIAN"; assert.equal((await call(upload)).statusCode, 403);
+  reset(); assert.equal((await call(upload, { body: { image: jpeg.toString("base64"), capturedAt: new Date().toISOString() } })).statusCode, 200);
+  const jpegUpload = requests.find(r => r.url.includes("/object/registration-selfies/"));
+  assert.equal((await sharp(jpegUpload.body).metadata()).format, "webp", "Safari JPEG is never stored as JPEG");
+  assert.equal(JSON.parse(requests.find(r => r.url.includes("/rpc/complete_registration_selfie")).body).p_size, jpegUpload.body.length);
+  reset(); status = "ACTIVE"; assert.equal((await call(upload, { body: { image: jpeg.toString("base64"), capturedAt: new Date().toISOString() } })).statusCode, 403);
+  assert.ok(!requests.some(r => r.url.includes("/storage/")));
+  reset(); assert.equal((await call(upload, { body: { image: png.toString("base64"), capturedAt: new Date().toISOString() } })).statusCode, 400);
+  assert.ok(!requests.some(r => r.url.includes("/registration_selfies")), "Invalid fallback input must not create a storage record");
   reset(); assert.equal((await call(upload)).statusCode, 200);
   const created = requests.findIndex(r => r.url.endsWith("/registration_selfies") && r.method === "POST");
   const saved = requests.findIndex(r => r.url.includes("/object/registration-selfies/"));
@@ -98,7 +120,7 @@ try {
   assert.doesNotMatch(sql, /delete from storage\.objects/i);
   const cron = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
   assert.deepEqual(cron.crons, [{ path: "/api/cleanup-selfies", schedule: "0 18 * * *" }]);
-  console.log("Private WebP selfie upload, approval guard, short signed URLs, seven-day visibility, and file-first cleanup checks passed.");
+  console.log("Safari JPEG to private WebP, image limits, approval guard, signed URLs, seven-day visibility, and file-first cleanup checks passed.");
 } finally {
   globalThis.fetch = originalFetch;
   keys.forEach((key, index) => { if (originalEnv[index] === undefined) delete process.env[key]; else process.env[key] = originalEnv[index]; });

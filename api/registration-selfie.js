@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { SELFIE_BUCKET, readJson, reply, selfieObjectPath, serverConfig, supabaseRequest, validateSelfieImage, verifiedUser } from "./_lib/selfie-server.js";
+import { SELFIE_BUCKET, readJson, reply, selfieObjectPath, serverConfig, supabaseRequest, verifiedUser } from "./_lib/selfie-server.js";
+import { prepareSelfieImage } from "./_lib/selfie-image.js";
 
 export default async function handler(request, response) {
   if (request.method === "GET") return reply(response, 200, { serverTime: new Date().toISOString() });
@@ -8,7 +9,6 @@ export default async function handler(request, response) {
   try {
     const config = serverConfig();
     const body = readJson(request);
-    const image = validateSelfieImage(body.image);
     const capturedAt = Date.parse(body.capturedAt);
     if (!Number.isFinite(capturedAt) || Math.abs(Date.now() - capturedAt) > 5 * 60 * 1000) return reply(response, 400, { error: "Waktu foto sudah lewat. Ambil selfie baru sebelum mendaftar." });
     const { user, headers } = await verifiedUser(request, config);
@@ -16,6 +16,7 @@ export default async function handler(request, response) {
     if (!profileResult.ok) return reply(response, 502, { error: "Data pendaftaran belum dapat diperiksa." });
     const profiles = await profileResult.json();
     if (profiles.length !== 1 || profiles[0].status !== "PENDING") return reply(response, 403, { error: "Selfie hanya dapat dilengkapi saat menunggu validasi pendaftaran." });
+    const image = await prepareSelfieImage(body.image);
     let lookup = await supabaseRequest(config, `/rest/v1/registration_selfies?student_id=eq.${user.id}&select=*`);
     if (!lookup.ok) return reply(response, 503, { error: "Penyimpanan selfie belum tersedia. Hubungi pustakawan." });
     let record = (await lookup.json())[0];

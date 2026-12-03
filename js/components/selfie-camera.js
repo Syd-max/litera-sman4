@@ -67,6 +67,7 @@ export function initializeSelfieCamera(root) {
       if (!Number.isFinite(Date.parse(data.serverTime))) throw new Error("SERVER_TIME");
       if (currentAttempt !== attempt || modal.hidden) { openedStream.getTracks().forEach(track => track.stop()); return; }
       serverOffset = Date.parse(data.serverTime) - Date.now();
+      video.hidden = false;
       video.srcObject = stream;
       await video.play();
       if (currentAttempt !== attempt || modal.hidden) { openedStream.getTracks().forEach(track => track.stop()); return; }
@@ -100,16 +101,21 @@ export function initializeSelfieCamera(root) {
     context.fillStyle = "#fff"; context.font = `600 ${fontSize}px Arial`;
     context.fillText(dateFormat.format(now), fontSize, snapshot.height - band + fontSize * 1.4, snapshot.width - fontSize * 2);
     context.fillText(`${timeFormat.format(now)} WIB`, fontSize, snapshot.height - fontSize * .7, snapshot.width - fontSize * 2);
-    stop();
     try {
-      let output;
-      for (const quality of [.82, .70, .58, .46]) {
-        output = await new Promise(resolve => snapshot.toBlob(resolve, "image/webp", quality));
-        if (!output || output.type !== "image/webp") throw new Error("WEBP_UNSUPPORTED");
+      let output, format = "image/webp";
+      for (const quality of [.82, .70, .58, .46, .34, .22]) {
+        output = await new Promise(resolve => snapshot.toBlob(resolve, format, quality));
+        // Safari may return PNG for WebP; the server converts the JPEG fallback before storage.
+        if (output && output.type !== format && format === "image/webp") {
+          format = "image/jpeg";
+          output = await new Promise(resolve => snapshot.toBlob(resolve, format, quality));
+        }
+        if (!output || output.type !== format) throw new Error("PHOTO_ENCODING_FAILED");
         if (output.size <= MAX_BYTES) break;
       }
       if (output.size > MAX_BYTES) throw new Error("PHOTO_TOO_LARGE");
       if (currentAttempt !== attempt || modal.hidden) return;
+      stop();
       blob = output; capturedAt = now.toISOString();
       if (imageUrl) URL.revokeObjectURL(imageUrl);
       imageUrl = URL.createObjectURL(blob); image.src = imageUrl;

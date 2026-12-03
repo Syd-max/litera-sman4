@@ -30,12 +30,17 @@ globalThis.validationTestClient = {
 try {
   const payload = { fullName: 'Test Student', className: 'X 1', enrollmentYear: String(enrollmentYears().at(-1)), major: 'IPA', email: 'student@example.test', password: 'TestOnly123', selfie: { blob: { size: 100, type: 'image/webp' }, capturedAt: new Date().toISOString() } };
   await assert.rejects(registerStudent({ ...payload, selfie: null }), error => error.code === 'SELFIE_ERROR');
+  await assert.rejects(registerStudent({ ...payload, selfie: { ...payload.selfie, blob: { size: 100, type: 'image/png' } } }), error => error.code === 'SELFIE_ERROR');
+  await assert.rejects(registerStudent({ ...payload, selfie: { ...payload.selfie, blob: { size: 200 * 1024 + 1, type: 'image/jpeg' } } }), error => error.code === 'SELFIE_ERROR');
   await assert.rejects(registerStudent(payload), error => error.code === 'EMAIL_CONFIRMATION_ENABLED');
   assert.equal(signupCalls, 0, 'Confirm-email ON must never reach signup or send email.');
   confirmations = true;
   await registerStudent(payload);
   assert.equal(signupCalls, 1);
   assert.equal(signouts, 1, 'Newly registered users must not keep an active app session.');
+  const uploadsBeforeJpeg = uploads;
+  await registerStudent({ ...payload, selfie: { ...payload.selfie, blob: { size: 100, type: 'image/jpeg' } } });
+  assert.equal(uploads, uploadsBeforeJpeg + 1, 'Safari JPEG fallback reaches the authenticated upload.');
   failUpload = true;
   await assert.rejects(registerStudent(payload), error => error.code === 'SELFIE_UPLOAD_RETRY');
   const createdBeforeRetry = signupCalls;

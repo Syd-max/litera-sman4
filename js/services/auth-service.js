@@ -17,7 +17,7 @@ async function resolveRole(client, userId) {
 }
 
 export async function registerStudent({ fullName, className, enrollmentYear, major, email, password, selfie }) {
-  if (!selfie?.blob?.size || selfie.blob.type !== "image/webp" || !selfie.capturedAt) throw Object.assign(new Error("Ambil selfie melalui kamera sebelum mendaftar."), { code: "SELFIE_ERROR" });
+  if (!selfie?.blob?.size || selfie.blob.size > 200 * 1024 || !["image/webp", "image/jpeg"].includes(selfie.blob.type) || !selfie.capturedAt) throw Object.assign(new Error("Ambil selfie melalui kamera sebelum mendaftar."), { code: "SELFIE_ERROR" });
   if (!enrollmentYears().includes(Number(enrollmentYear))) throw new Error("Pilih tahun masuk mulai 2024 sampai tahun ini.");
   if (isStudentAccessExpired({ enrollment_year: enrollmentYear })) throw Object.assign(new Error("Masa aktif angkatan tersebut sudah berakhir."), { code: "EXPIRED" });
   // Refuse signup before it can send mail if the hosted Auth settings drift.
